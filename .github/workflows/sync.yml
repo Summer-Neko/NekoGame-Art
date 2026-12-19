@@ -1,6 +1,11 @@
-name: Refresh character metadata
+name: Refresh art and publish changed packs
 on:
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Redownload and rebuild every game
+        type: boolean
+        default: false
   schedule:
     - cron: "17 4 * * *"
 permissions:
@@ -8,18 +13,45 @@ permissions:
 concurrency: art-index
 jobs:
   refresh:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node sync.cjs
-      - name: Publish changed indices only
+      - run: npm ci --ignore-scripts
+      - name: Refresh names and artwork sources
+        id: sync
+        continue-on-error: true
+        run: node sync.cjs
+      - name: Rebuild changed archives
+        id: packs
+        env:
+          REBUILD: ${{ inputs.rebuild }}
         run: |
+          tag="art-$(date -u +%Y.%m.%d).$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          echo "ART_TAG=$tag" >> "$GITHUB_ENV"
+          flags=()
+          if [[ "$REBUILD" == "true" ]]; then flags+=(--force); fi
+          node refresh.cjs "$tag" "${flags[@]}"
+      - name: Publish archives before updating their manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          archives=(release/"$ART_TAG"/*.zip)
+          if (( ${#archives[@]} )); then
+            gh release create "$ART_TAG" "${archives[@]}" --target "$GITHUB_SHA" --title "NekoGame Art · $ART_TAG" --notes '本次只包含更新的游戏资源包。完整索引和各游戏最新下载地址见 main 分支的 data 目录。'
+          fi
           git add -- data/*.json
           if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh public character metadata'
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh artwork index and release manifests'
             git push origin HEAD:main
           fi
+      - name: Report incomplete upstream updates
+        if: steps.sync.outcome == 'failure' || steps.packs.outputs.incomplete == 'true'
+        run: |
+          echo "::error::Some sources were unavailable. The next scheduled run will retry."
+          exit 1

@@ -23,9 +23,12 @@ async function build(game) {
     const file = path.join(__dirname, 'data', game + '.json');
     const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : {};
     const weapons = Object.create(null);
+    const labels = {...old.labels};
     const items = Object.create(null), portraits = {...old.portraits};
-    function add(id, names, group = items) {
+    function add(id, names, group = items, chinese = true) {
         if (!id || !/^[A-Za-z0-9_]{1,64}$/.test(id)) return;
+        const key = group === weapons ? 'w_' + id : id;
+        if (chinese && typeof names[0] === 'string' && names[0].trim() && names[0].length < 81 && !/[<>{}]/.test(names[0])) labels[key] = names[0].trim();
         for (const name of names) {
             if (typeof name === 'string' && name.trim() && name.length < 81 && !/[<>{}]/.test(name)) group[name.trim()] = String(id);
         }
@@ -49,21 +52,21 @@ async function build(game) {
     } else if (game === 'starRail') {
         for (const lang of ['cn','cht','en','jp']) {
             const entries = await json(rail + lang + '/characters.json');
-            for (const row of Object.values(entries)) add(row.id, [row.name]);
+            for (const row of Object.values(entries)) add(row.id, [row.name], items, lang === 'cn');
             const cones = await json(rail + lang + '/light_cones.json');
-            for (const row of Object.values(cones)) add(row.id, [row.name], weapons);
+            for (const row of Object.values(cones)) add(row.id, [row.name], weapons, lang === 'cn');
         }
     } else if (game === 'wuWa') {
         const details = new Map();
         for (const lang of ['zh-cn','zh-tw','en-us','ja-jp']) {
             const catalog = await json(waves + lang + '/weapon/index.json');
             for (const w of catalog.weapons) {
-                if (w.QualityId >= 3) add(w.Icon?.match(/T_IconWeapon(\w+)\.webp$/)?.[1], [w.Name], weapons);
+                if (w.QualityId >= 3) add(w.Icon?.match(/T_IconWeapon(\w+)\.webp$/)?.[1], [w.Name], weapons, lang === 'zh-cn');
             }
             const {roleList} = await json(waves + lang + '/character/index.json');
             for (const row of roleList) {
                 const id = row.RoleHeadIcon?.match(/T_IconRoleHead150_(\d+(?:_UI)?)\.webp$/)?.[1];
-                add(id, [row.Name]);
+                add(id, [row.Name], items, lang === 'zh-cn');
                 if (id && !portraits[id] && /^\d+$/.test(row.Id)) details.set(id, row.Id);
             }
         }
@@ -85,15 +88,15 @@ async function build(game) {
             if (row.id < 1000 || row.id > 9999) continue;
             for (const lang of ['zh','zhtw','en','ja']) {
                 add(row.id, [row.names[lang], row.id > 1002 && row.title[lang],
-                    row.name_with_job[lang]?.replace('{0}',row.names[lang])]);
+                    row.name_with_job[lang]?.replace('{0}',row.names[lang])], items, lang === 'zh');
             }
         }
     }
-    for (const [id, names] of Object.entries(aliases[game] || {})) add(id,names);
+    for (const [id, names] of Object.entries(aliases[game] || {})) add(id,names,items,false);
     const count = Object.keys(items).length;
     if (count < Math.max(20,Object.keys(old.items || {}).length * .85)) throw Error('Unexpected roster size ' + game);
     const sorted = o => Object.fromEntries(Object.keys(o).sort().map(k=>[k,o[k]]));
-    const data = {weapons: sorted({...old.weapons,...weapons}), items: sorted({...old.items,...items}), portraits: sorted(portraits), focus: focus[game] || {}, pack: old.pack};
+    const data = {labels: sorted(labels), weapons: sorted({...old.weapons,...weapons}), items: sorted({...old.items,...items}), portraits: sorted(portraits), focus: focus[game] || {}, pack: old.pack};
     fs.writeFileSync(file+'.tmp',JSON.stringify(data,null,2)+'\n');
     fs.renameSync(file+'.tmp',file);
     console.log(game,count,'names', new Set(Object.values(items)).size,'IDs',Object.keys(portraits).length,'portrait overrides');
