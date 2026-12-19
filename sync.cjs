@@ -22,11 +22,12 @@ async function json(url) {
 async function build(game) {
     const file = path.join(__dirname, 'data', game + '.json');
     const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : {};
+    const weapons = Object.create(null);
     const items = Object.create(null), portraits = {...old.portraits};
-    function add(id, names) {
+    function add(id, names, group = items) {
         if (!id || !/^[A-Za-z0-9_]{1,64}$/.test(id)) return;
         for (const name of names) {
-            if (typeof name === 'string' && name.trim() && name.length < 81 && !/[<>{}]/.test(name)) items[name.trim()] = String(id);
+            if (typeof name === 'string' && name.trim() && name.length < 81 && !/[<>{}]/.test(name)) group[name.trim()] = String(id);
         }
     }
     if (game === 'zzz' || game === 'genshin') {
@@ -38,14 +39,27 @@ async function build(game) {
             const key = game === 'zzz' ? row.Name : row.NameTextMapHash;
             add(id, ['zh-cn','zh-tw','en','ja'].map(lang => loc[lang]?.[key]));
         }
+        for (const row of Object.values(await json(base+'weapons.json'))) {
+            const z = game === 'zzz';
+            if (row.Rarity < (z ? 2 : 3)) continue;
+            const id = (z ? row.ImagePath : row.Icon)?.match(/\/(\w+)\.png$/)?.[1];
+            const key = z ? row.ItemName : row.NameTextMapHash;
+            add(id, ['zh-cn','zh-tw','en','ja','ko'].map(lang => loc[lang]?.[key]), weapons);
+        }
     } else if (game === 'starRail') {
         for (const lang of ['cn','cht','en','jp']) {
             const entries = await json(rail + lang + '/characters.json');
             for (const row of Object.values(entries)) add(row.id, [row.name]);
+            const cones = await json(rail + lang + '/light_cones.json');
+            for (const row of Object.values(cones)) add(row.id, [row.name], weapons);
         }
     } else if (game === 'wuWa') {
         const details = new Map();
         for (const lang of ['zh-cn','zh-tw','en-us','ja-jp']) {
+            const catalog = await json(waves + lang + '/weapon/index.json');
+            for (const w of catalog.weapons) {
+                if (w.QualityId >= 3) add(w.Icon?.match(/T_IconWeapon(\w+)\.webp$/)?.[1], [w.Name], weapons);
+            }
             const {roleList} = await json(waves + lang + '/character/index.json');
             for (const row of roleList) {
                 const id = row.RoleHeadIcon?.match(/T_IconRoleHead150_(\d+(?:_UI)?)\.webp$/)?.[1];
@@ -64,6 +78,8 @@ async function build(game) {
             }
         }));
     } else {
+        const {motives} = await json(root + 'mc-ctrl/SilverPalaceWiki/HEAD/WikiOutput/motives.json');
+        for (const m of motives) add(m.IconPath?.match(/CharacterWeapon_(\d+)\.png$/)?.[1], ['zh','zhtw','en','ja','ko'].map(lang=>m.Name[lang]), weapons);
         const {characters} = await json(root + 'mc-ctrl/SilverPalaceWiki/HEAD/WikiOutput/characters.json');
         for (const row of characters) {
             if (row.id < 1000 || row.id > 9999) continue;
@@ -77,7 +93,7 @@ async function build(game) {
     const count = Object.keys(items).length;
     if (count < Math.max(20,Object.keys(old.items || {}).length * .85)) throw Error('Unexpected roster size ' + game);
     const sorted = o => Object.fromEntries(Object.keys(o).sort().map(k=>[k,o[k]]));
-    const data = {items: sorted({...old.items,...items}), portraits: sorted(portraits), focus: focus[game] || {}};
+    const data = {weapons: sorted({...old.weapons,...weapons}), items: sorted({...old.items,...items}), portraits: sorted(portraits), focus: focus[game] || {}, pack: old.pack};
     fs.writeFileSync(file+'.tmp',JSON.stringify(data,null,2)+'\n');
     fs.renameSync(file+'.tmp',file);
     console.log(game,count,'names', new Set(Object.values(items)).size,'IDs',Object.keys(portraits).length,'portrait overrides');

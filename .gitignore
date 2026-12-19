@@ -6,3 +6,5 @@ AGENTS.md
 agent/
 *prompt*
 index.json
+release/
+*.zip

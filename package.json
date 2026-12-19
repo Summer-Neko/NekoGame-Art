@@ -1,0 +1,11 @@
+{
+  "name": "nekogame-art",
+  "private": true,
+  "scripts": {
+    "sync": "node sync.cjs",
+    "pack": "node pack.cjs"
+  },
+  "devDependencies": {
+    "jszip": "3.10.1"
+  }
+}
