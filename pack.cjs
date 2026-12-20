@@ -14,6 +14,8 @@ function imageURL(game, id, kind, pile) {
     if (typeof id !== 'string' || !['avatar', 'portrait'].includes(kind)) return null;
     if (id.startsWith('w_')) {
         const key = id.slice(2);
+        if (game === 'silver' && kind === 'portrait' && /^\d{8}$/.test(key))
+            return silverWiki+'icons/Character/Bg/T_Icon_CharacterWeapon_BG_'+key+'.webp';
         if (kind !== 'avatar') return null;
         if (game === 'genshin' && /^UI_EquipIcon_\w{1,60}$/.test(key)) return assets+'gi/'+key+'.webp';
         if (game === 'zzz' && /^Weapon_\w{1,60}$/.test(key)) return assets+'zzz/'+key+'.webp';
@@ -57,7 +59,10 @@ function members(game,catalog) {
         add(id,'avatar');
         if (imageURL(game, id, 'portrait', catalog.portraits?.[id])) add(id, 'portrait');
     }
-    for (const id of [...new Set(Object.values(catalog.weapons))].sort()) add('w_'+id,'avatar');
+    for (const id of [...new Set(Object.values(catalog.weapons))].sort()) {
+        add('w_'+id,'avatar');
+        if (game === 'silver') add('w_'+id,'portrait');
+    }
     return items;
 }
 

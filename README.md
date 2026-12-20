@@ -20,6 +20,8 @@ NekoGame 抽卡记录的多语言角色、武器索引和横幅取景配置。Gi
 
 修改 `overrides.json` 中的 `aliases` 添加同一角色的其他名称。通过 `focus` 控制每张横幅的取景。三个数字依次是水平中心百分比、垂直中心百分比、图片渲染高度（CSS 像素）。例如哥伦比娅的 `[50, 33, 540]` 会把图片高度约三分之一的位置对准横幅中心。星铁、绝区零、白银之城的角色立绘取景以 p_ 加角色编号保存，原编号仍用于头像回退。三者分别使用 character_preview、IconRole 和 TransparentIllustration，离线包里通过 portrait-v3 区分立绘与旧图。更改后重新生成并检查差异。
 
+白银之城动机的列表图标取自图鉴的 IconPath，横幅取自 [SilverPalaceWiki 动机数据](https://github.com/mc-ctrl/SilverPalaceWiki/blob/HEAD/WikiOutput/motives.json) 中的 ArtworkPath 大图。两者分别使用 `w_编号` 和 `p_w_编号` 保存取景参数，共用同一个动机编号。
+
 ## 构建离线包
 
 使用 Node.js 22，运行 npm ci，再运行 node pack.cjs <资源目录> art-YYYY.MM.DD。构建器只按索引读取列出的公开图片。请使用独立下载、逐一核对来源的公开素材目录，禁止从玩家数据或个人工作目录打包。检查 release/ 下 ZIP 内容和授权后，按相同标签发布，再同步 data 索引。图片已编码为 WebP 或 PNG，ZIP 使用存储模式以降低解包成本。客户端校验压缩包及各图片 SHA-256 后按需提取。
