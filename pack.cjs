@@ -49,14 +49,13 @@ function members(game,catalog) {
         const pile = catalog.portraits?.[id];
         const url = imageURL(game,id,kind,pile);
         if (!url) throw Error('Missing image URL for '+id);
-        const suffix = kind === 'portrait' ? (game === 'wuWa' ? '-' + pile : '-v2')
+        const suffix = kind === 'portrait' ? (game === 'wuWa' ? '-' + pile : game === 'genshin' ? '-v2' : '-v3')
             : game === 'zzz' && !id.startsWith('w_') ? '-crop' : '';
         items.push([[game,id,kind].join('-') + suffix + path.extname(url),url]);
     }
     for (const id of [...new Set(Object.values(catalog.items))].sort()) {
         add(id,'avatar');
-        if (game === 'genshin' && !/^(Player|Mannequin)(Girl|Boy)$/.test(id) ||
-            game === 'wuWa' && catalog.portraits[id]) add(id,'portrait');
+        if (imageURL(game, id, 'portrait', catalog.portraits?.[id])) add(id, 'portrait');
     }
     for (const id of [...new Set(Object.values(catalog.weapons))].sort()) add('w_'+id,'avatar');
     return items;
